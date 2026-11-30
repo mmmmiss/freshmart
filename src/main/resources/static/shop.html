@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>社区生鲜 · 用户端</title>
+    <link rel="stylesheet" href="/style.css">
+    <style>
+        .goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+        .good { background: #fff; border-radius: 8px; padding: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+        .good .name { font-weight: 600; margin-bottom: 4px; }
+        .good .meta { color: #6b7280; font-size: 12px; margin-bottom: 8px; }
+        .good .price { color: #dc2626; font-weight: 700; }
+        .good .row2 { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+        .tabbar { display: flex; gap: 8px; padding: 12px 16px 0; }
+        .tabbar button { background: #e5e7eb; color: #374151; }
+        .tabbar button.active { background: #16a34a; color: #fff; }
+        .soldout { opacity: .45; }
+    </style>
+</head>
+<body>
+<div class="topbar">
+    <strong>社区生鲜 · 用户端</strong>
+    <span class="spacer"></span>
+    <span id="whoami" class="muted"></span>
+    <button id="btn-logout" class="ghost" hidden>退出</button>
+</div>
+
+<section id="login-panel" class="card">
+    <h2>登录</h2>
+    <p class="muted">测试账号 13800000001 / 123456</p>
+    <label>手机号 <input id="phone" value="13800000001"></label>
+    <label>密码 <input id="password" type="password" value="123456"></label>
+    <button id="btn-login">登录</button>
+    <div id="login-msg" class="err"></div>
+</section>
+
+<main id="app" hidden>
+    <nav class="tabbar">
+        <button data-tab="shop" class="active">今日可选</button>
+        <button data-tab="cart">购物车 <span id="cart-count"></span></button>
+        <button data-tab="orders">我的订单</button>
+        <button data-tab="chat">客服</button>
+    </nav>
+
+    <section data-panel="shop" class="panel">
+        <div class="row" id="cats"></div>
+        <div class="goods" id="goods"></div>
+    </section>
+
+    <section data-panel="cart" class="panel" hidden>
+        <table id="table-cart">
+            <thead><tr><th>商品</th><th>单价(分)</th><th>数量</th><th>小计(分)</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <div class="card">
+            <label>自提点 <select id="point-select"></select></label>
+            <div class="row">
+                <strong>合计：<span id="cart-total">0</span> 分</strong>
+            </div>
+            <div class="row">
+                <button id="btn-checkout">① 提交订单</button>
+                <button id="btn-resubmit" class="ghost" hidden
+                        title="用同一个 requestId 再提交一次，用来验证幂等：同参数返回原单、改参数被拒">② 再提交一次（验证幂等）</button>
+                <button id="btn-pay" hidden>③ 去支付</button>
+            </div>
+            <div id="checkout-msg" class="ok"></div>
+            <p class="muted" id="idem-hint" hidden>
+                幂等键：<code id="idem-key"></code> —— 点「再提交一次」会用同一个键再发一次请求，
+                后端应该返回<b>同一张订单</b>而不是新建一张。
+            </p>
+        </div>
+    </section>
+
+    <section data-panel="orders" class="panel" hidden>
+        <div class="row">
+            <button id="btn-refresh-orders" class="ghost">刷新</button>
+            <button id="btn-my-aftersales" class="ghost" title="看自己提交过的售后单和处理进度">我的售后</button>
+        </div>
+        <div id="shortage-box" class="card" hidden>
+            <h3>⚠️ 有缺货商品，等你选</h3>
+            <p class="muted">同一件商品到货不够时，你可以选「换货」「明天补发」或「直接退款」；过了截止时间系统会自动退款。</p>
+            <div id="shortage-list"></div>
+        </div>
+        <table id="table-orders">
+            <thead><tr><th>订单号</th><th>状态</th><th>履约日</th><th>金额(分)</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <div id="order-detail" class="card" hidden></div>
+    </section>
+    <section data-panel="chat" class="panel" hidden>
+        <div class="card">
+            <h3>售后客服 <span class="muted">（AI 助手，答不上来会转人工）</span></h3>
+            <div id="chat-log" style="min-height:160px;border:1px solid #eee;border-radius:6px;padding:10px;margin-bottom:10px"></div>
+            <label style="display:flex;gap:8px">
+                <input id="chat-input" placeholder="例如：我的订单到哪了？" style="flex:1;width:auto">
+                <button id="btn-send">发送</button>
+            </label>
+            <div class="muted" id="chat-tip"></div>
+        </div>
+    </section>
+</main>
+
+<script src="/shop.js"></script>
+</body>
+</html>

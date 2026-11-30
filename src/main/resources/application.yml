@@ -1,0 +1,72 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: fresh-mart
+  profiles:
+    active: dev
+  # 我们用 JWT 自己认证，不需要 Spring 默认生成的 in-memory 用户（否则启动日志会打印随机密码）
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+  # 默认调度器只有 1 个线程：8 个 @Scheduled 共用一条线程，一个任务跑慢了会把关单、
+  # 退款补偿一并推迟。这里开到 4 条线程（互斥由 Redisson 锁保证，见 common/lock）。
+  task:
+    scheduling:
+      pool:
+        size: 4
+      thread-name-prefix: fm-job-
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId}] %logger{36} - %msg%n"
+  level:
+    root: INFO
+
+# 业务参数：改这里不用改代码
+business:
+  # 当天几点截单，之后不能再买「次日」的货
+  cut-off-time: "23:00"
+  # 下单后多久未支付自动关单（分钟）
+  pay-timeout-minutes: 15
+  # 幂等记录保留天数
+  idempotent-expire-days: 7
+  # 每日排产：每个 SKU 每个履约日的默认计划量（启动时 + 每天 00:05 自动补齐未来 3 天）
+  default-daily-stock: 50
+  # 待替换超过这个分钟数还没人处理，自动放弃并退款
+  substitute-timeout-minutes: 120
+  # 知识库向量落盘位置：有文件就 load（省掉 30 次 embedding 调用），没有才重建
+  ai-vector-file: ./data/ai-vectors.json

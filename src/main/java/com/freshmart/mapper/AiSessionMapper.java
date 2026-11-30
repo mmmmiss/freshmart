@@ -1,0 +1,10 @@
+package com.freshmart.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.freshmart.domain.po.AiSessionPO;
+import org.apache.ibatis.annotations.Mapper;
+
+/** AI 会话 */
+@Mapper
+public interface AiSessionMapper extends BaseMapper<AiSessionPO> {
+}

@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>社区生鲜 · 运营台</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="topbar">
+    <strong>社区生鲜 · 运营台</strong>
+    <a href="/shop.html" style="color:#93c5fd;margin-left:12px">切换到用户端 →</a>
+    <button id="btn-manual" class="ghost" style="margin-left:12px">📖 使用手册</button>
+    <span class="spacer"></span>
+    <span id="whoami" class="muted"></span>
+    <button id="btn-logout" class="ghost" hidden>退出</button>
+</div>
+
+<section id="login-panel" class="card">
+    <h2>登录</h2>
+    <p class="muted">测试账号 13800000001 / 123456（三个账号分别属于张三、李四、王五）</p>
+    <label>手机号 <input id="phone" value="13800000001"></label>
+    <label>密码 <input id="password" type="password" value="123456"></label>
+    <button id="btn-login">登录</button>
+    <div id="login-msg" class="err"></div>
+</section>
+
+<main id="app" hidden>
+    <nav class="tabs">
+        <button data-tab="orders" class="active">① 订单总览</button>
+        <button data-tab="stock">② 库存排产</button>
+        <button data-tab="batches">③ 截单与批次</button>
+        <button data-tab="inbound">④ 到货验收</button>
+        <button data-tab="sorting">⑤ 分拣称重</button>
+        <button data-tab="delivery">⑥ 配送与自提</button>
+        <button data-tab="settlement">⑦ 对账</button>
+        <button data-tab="aftersale">⑧ 售后</button>
+        <button data-tab="base">⑨ 基础数据</button>
+    </nav>
+
+    <!-- ============ ① 订单总览 ============ -->
+    <section data-panel="orders" class="panel">
+        <p class="hint">
+            <b>什么时候来这页：</b>随时。看清楚"这一天卖了什么、谁买的、送到哪个点、卡在哪一步"。<br>
+            <b>怎么用：</b>选履约日（不选默认查当前可下单日）→ 可再按自提点/状态筛 → 点某行「详情」看商品明细和状态流转。
+        </p>
+        <div class="row">
+            <label>履约日 <input id="order-date" type="date" title="卖的是哪一天的货，不是下单日期"></label>
+            <label>自提点 <select id="order-point"><option value="">全部</option></select></label>
+            <label>状态
+                <select id="order-status">
+                    <option value="">全部</option>
+                    <option value="PENDING_PAY">待支付</option>
+                    <option value="PAID">已支付</option>
+                    <option value="SORTING">分拣中</option>
+                    <option value="SORTED">已分拣</option>
+                    <option value="DELIVERING">配送中</option>
+                    <option value="ARRIVED">已到自提点</option>
+                    <option value="COMPLETED">已完成</option>
+                    <option value="PARTIAL_COMPLETED">部分完成（有缺货）</option>
+                    <option value="CANCELLED">已取消</option>
+                </select>
+            </label>
+            <button id="btn-refresh-orders" title="按当前筛选条件重新拉一次">🔄 刷新</button>
+        </div>
+        <table id="table-orders">
+            <thead><tr><th>订单号</th><th>状态</th><th>自提点</th><th>购买人</th><th>件数</th><th>实付(元)</th><th>支付时间</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <div id="order-detail" class="card" hidden></div>
+    </section>
+
+    <!-- ============ ② 库存排产 ============ -->
+    <section data-panel="stock" class="panel" hidden>
+        <p class="hint">
+            <b>什么时候来这页：</b>每天开卖前（或截单前）。<b>库存不是系统拍的，是运营定的</b>——这里就是定量的地方。<br>
+            <b>怎么用：</b>选履约日 → 看四个参考列（当日需求 / 上期销量 / 已预占 / 建议）→ 改「计划量」→ 保存。<br>
+            <b>注意：</b>计划量不能小于「已预占」（已经卖出去的收不回来）；保存后立即生效，用户端可售量会变。
+        </p>
+        <div class="row">
+            <label>履约日 <input id="stock-date" type="date"></label>
+            <button id="btn-load-plans" title="读取这一天的计划量和三个参考值">📋 加载排产</button>
+            <button id="btn-apply-suggest" class="ghost" title="把每个 SKU 的计划量一键设成系统建议值">✨ 一键采用建议值</button>
+            <button id="btn-save-plans" title="把当前输入框里的计划量写库，同时清 Redis 缓存">💾 保存计划量</button>
+            <button id="btn-init-stock" class="ghost" title="如果这天根本没有库存行（全站售罄），先补齐再排产">🩹 补齐库存行</button>
+        </div>
+        <p class="muted">建议值 = max(当日需求, 上期销量) × 1.2。需求是已经卖掉的硬指标，上期销量是经验值。</p>
+        <table id="table-plans">
+            <thead><tr>
+                <th>商品</th><th>标称(g)</th><th>单价(元)</th>
+                <th>计划量(可改)</th><th>当日需求</th><th>上期销量</th><th>已预占</th><th>建议</th>
+            </tr></thead>
+            <tbody></tbody>
+        </table>
+        <div id="plan-msg" class="ok"></div>
+    </section>
+
+    <!-- ============ ③ 截单与批次 ============ -->
+    <section data-panel="batches" class="panel" hidden>
+        <p class="hint">
+            <b>什么时候来这页：</b>每天 23:00 截单后（或想提前跑一遍看数据）。<br>
+            <b>怎么用：</b>选履约日 → 点「执行截单」→ 系统按自提点聚合批次、按供应商生成采购单 → 表格里每个批次可以「生成分拣任务」。<br>
+            <b>截单只认「已支付」的订单</b>：待支付、已取消的不进批次；想确认某一批到底截到了哪几单，点该批次的「本批订单」。<br>
+            <b>补采：</b>截单后又来了新订单（货不够），点该批次的「补采」，系统按「新增需求 − 已采购」再下一轮采购单。<br>
+            <b>可重复执行：</b>截单是幂等的，多跑几次不会重复建批次，但<b>已开始到货的采购单不会被重建</b>。
+        </p>
+        <div class="row">
+            <label>履约日 <input id="batch-date" type="date"></label>
+            <button id="btn-close-batch" title="聚合已支付订单成批次 + 生成首轮采购单">✂️ 执行截单</button>
+            <button id="btn-refresh-batches" class="ghost" title="只看已有批次，不做任何写操作">🔄 刷新</button>
+        </div>
+        <div id="close-result" class="ok"></div>
+        <table id="table-batches">
+            <thead><tr><th>ID</th><th>批次号</th><th>自提点</th><th>订单数</th><th>件数</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <div class="row" style="margin-top:16px;border-top:1px dashed #e5e7eb;padding-top:12px">
+            <button id="btn-reset-day" class="danger" title="清空该履约日的全部业务数据，用来干净地重跑一遍演示">🧹 清空本履约日（仅测试用）</button>
+            <span class="muted">
+                分配是「按履约日全量、先付先得」的，同一天的旧测试单一定会参与。想干净重跑就清空这一天：
+                删订单 / 批次 / 采购单 / 到货单 / 分拣 / 退款 / 对账，库存占用归零，<b>计划量保留</b>。
+            </span>
+        </div>
+    </section>
+
+    <!-- ============ ④ 到货验收 ============ -->
+    <section data-panel="inbound" class="panel" hidden>
+        <p class="hint">
+            <b>什么时候来这页：</b>供应商把货送到了。<br>
+            <b>怎么用：</b>选履约日 → 「加载采购单」→ 某一行点「创建到货单」→ 在下面表格里把「实收」改成真实数字 → 「提交并分配」。<br>
+            <b>提交后会发生什么：</b>按支付时间先到先得分配，没分到货的订单行标缺货并自动生成退款单；如果某个订单全缺，整单取消。<br>
+            <b>填少了/填空了都没关系</b>，系统就是靠实收数算缺货的；填多了也不退钱（超收部分商家承担）。
+        </p>
+        <div class="row">
+            <label>履约日 <input id="po-date" type="date"></label>
+            <button id="btn-refresh-po" title="按履约日列出所有采购单">📋 加载采购单</button>
+        </div>
+        <p class="muted">采购单是按「履约日 × 供应商」的<b>整日总量</b>建的，和某一笔订单没有对应关系——想知道某个商品够不够，看下面这张总览。</p>
+        <table id="table-po-overview">
+            <thead><tr><th>商品</th><th>需求</th><th>已采购</th><th>已收</th><th>待收</th><th>结论</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <table id="table-po">
+            <thead><tr><th>采购单</th><th>供应商</th><th>金额(元)</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <p id="po-hint" class="hint" hidden></p>
+        <div id="receive-box" class="card" hidden>
+            <h3>录入实收 <span id="receive-inbound-no" class="muted"></span></h3>
+            <p class="muted">把「应收」改成实际点收的数量，全填 0 表示整单没到货。</p>
+            <table id="table-receive">
+                <thead><tr><th>商品</th><th>应收</th><th>实收</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button id="btn-submit-receive" title="提交实收并触发缺货分配（幂等：重复提交不会二次退款）">✅ 提交并分配</button>
+            <button id="btn-reallocate" class="ghost" title="按已录入的实收量重跑一次分配，用于修正历史数据">🔁 重新分配</button>
+        </div>
+        <pre id="allocate-result" class="result"></pre>
+
+        <div class="card">
+            <h3>待处理替换</h3>
+            <p class="muted">
+                用户下单时勾了「接受等价替换」、且同品类有更便宜且有货的替代品，这些行会先挂在这里等确认。<br>
+                <b>确认替换</b>：扣替代商品可售、订单行换成新商品、原价与现价的差价自动退款；
+                <b>换几件</b>：替代品可售不够时填小一点，剩下几件自动按原价退款；
+                <b>放弃</b>：回落到缺货 + 全额退款。
+            </p>
+            <button id="btn-load-substitutes" class="ghost" title="刷新待替换列表">🔄 刷新待替换</button>
+            <table id="table-substitutes">
+                <thead><tr><th>订单号</th><th>原商品</th><th>数量</th><th>原单价(元)</th><th>可替换为</th><th>换几件</th><th>操作</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- ============ ⑤ 分拣称重 ============ -->
+    <section data-panel="sorting" class="panel" hidden>
+        <p class="hint">
+            <b>什么时候来这页：</b>货已经验收、缺货分配也做完了。<br>
+            <b>怎么用：</b>「刷新待称重任务」→ 每行填实称重量 → 提交。系统按 ±5% 判定：<br>
+            差异 ≤5% 不处理；少称超过 5% 按比例自动退款；超重不补款；超过 +20% 或低于 −30% 转人工。<br>
+            <b>注意：</b>缺货行不会出现在待称重里（它的任务已作废）。
+        </p>
+        <div class="row">
+            <button id="btn-refresh-tasks" title="只列还没称重的任务">🔄 刷新待称重任务</button>
+        </div>
+        <table id="table-tasks">
+            <thead><tr><th>任务号</th><th>订单</th><th>商品</th><th>标称(g)</th><th>实称(g)</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <pre id="weigh-result" class="result"></pre>
+    </section>
+
+    <!-- ============ ⑥ 配送与自提 ============ -->
+    <section data-panel="delivery" class="panel" hidden>
+        <p class="hint">
+            <b>什么时候来这页：</b>该批次所有分拣任务都完成之后（批次状态变 SORTED）。<br>
+            <b>怎么用：</b>在「截单与批次」页对批次点「创建配送单」→ 回到这页「加载配送单」→ 依次 派单 → 发车 → 到达 → 用户来取货时核销自提码。<br>
+            <b>自动签收：</b>该自提点所有订单核销完，配送单自动变「已签收」。
+        </p>
+        <div class="row">
+            <button id="btn-load-delivery" title="列出所有配送单">📋 加载配送单</button>
+            <button id="btn-refresh-delivery" class="ghost" title="重新拉一次状态">🔄 刷新</button>
+        </div>
+        <table id="table-delivery">
+            <thead><tr><th>配送单</th><th>自提点</th><th>司机</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+        </table>
+
+        <div class="card">
+            <h3>自提核销</h3>
+            <p class="muted">用户出示 6 位自提码（在用户端「我的订单」里取，10 分钟有效）。核销后订单变「已完成」；如果这单有缺货行，会变成「部分完成」。</p>
+            <label>订单号 <input id="pickup-order" style="width:240px"></label>
+            <label>自提码 <input id="pickup-code" style="width:120px"></label>
+            <button id="btn-verify-pickup" title="码对了才会签收，码错或过期会报错">✅ 核销</button>
+            <div id="pickup-msg" class="ok"></div>
+        </div>
+    </section>
+
+    <!-- ============ ⑦ 对账 ============ -->
+    <section data-panel="settlement" class="panel" hidden>
+        <p class="hint">
+            <b>什么时候来这页：</b>当天履约结束后（通常晚上），核对钱有没有对上。<br>
+            <b>怎么用：</b>选履约日 → 「生成对账」（可重复执行，会重算）→ 看每个自提点的差额。<br>
+            <b>怎么读：</b>应收 = 应付 − 商品类退款；差额 = (实收 − 应退) − 应收。<b>差额 0 才算平账</b>，不为 0 点「明细」看是哪一单。
+        </p>
+        <div class="row">
+            <label>履约日 <input id="settle-date" type="date"></label>
+            <button id="btn-gen-settle" title="重算这一天所有自提点的对账单（幂等）">🧮 生成对账</button>
+            <button id="btn-refresh-settle" class="ghost" title="只读，不重算">🔄 刷新</button>
+            <button id="btn-execute-refunds" title="一次性把 INIT/FAILED 的退款单推到 SUCCESS，不用一张张点">💸 批量执行待退款</button>
+            <button id="btn-export-settle" class="ghost" title="按订单行导出 CSV，Excel 可直接打开">⬇️ 导出 CSV</button>
+        </div>
+        <table id="table-settle">
+            <thead><tr><th>对账单</th><th>自提点</th><th>应收</th><th>实收</th><th>应退</th><th>差额</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <pre id="settle-detail" class="result" hidden></pre>
+    </section>
+
+    <!-- ============ ⑨ 售后 ============ -->
+    <section data-panel="aftersale" class="panel" hidden>
+        <p class="hint">
+            <b>什么时候来这页：</b>用户对已完成的订单提了售后（质量问题 / 没收到货 / 想退一部分）。<br>
+            <b>怎么用：</b>看原因和金额 → 「通过」（自动生成退款单，走 60 秒退款补偿推进到账）或「驳回」（填理由）。<br>
+            <b>为什么要人审：</b>生鲜没法退货，钱一退就收不回货，所以质量问题必须看一眼。<br>
+            <b>额度校验：</b>申请金额不能超过「实付 − 已退」，后端会拦，页面上直接显示可退额度。
+        </p>
+        <div class="row">
+            <label>状态
+                <select id="as-status">
+                    <option value="">全部</option>
+                    <option value="INIT">待审核</option>
+                    <option value="PROCESSING">已通过</option>
+                    <option value="REJECTED">已驳回</option>
+                </select>
+            </label>
+            <button id="btn-refresh-as" class="ghost">🔄 刷新售后</button>
+        </div>
+        <table id="table-as">
+            <thead><tr><th>售后单</th><th>订单号</th><th>类型</th><th>原因</th><th>申请退款</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </section>
+
+    <!-- ============ ⑧ 基础数据 ============ -->
+    <section data-panel="base" class="panel" hidden>
+        <p class="hint">
+            <b>什么时候来这页：</b>演示前造账号、加自提点，或者临时停用一个账号/自提点。<br>
+            <b>注意：</b>停用用户后他就登不上（已登录的 token 也会失效）；新建用户默认密码 <code>123456</code>。
+        </p>
+        <div class="card">
+            <h3>用户</h3>
+            <div class="row">
+                <label>手机号 <input id="new-user-phone" placeholder="13800000099" style="width:150px"></label>
+                <label>昵称 <input id="new-user-nick" placeholder="可空" style="width:120px"></label>
+                <button id="btn-create-user" title="默认密码 123456">➕ 新增用户</button>
+                <button id="btn-refresh-users" class="ghost">🔄 刷新</button>
+            </div>
+            <table id="table-users">
+                <thead><tr><th>ID</th><th>手机号</th><th>昵称</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        <div class="card">
+            <h3>自提点</h3>
+            <div class="row">
+                <label>名称 <input id="new-point-name" placeholder="城南阳光里自提点" style="width:180px"></label>
+                <label>小区 <input id="new-point-community" placeholder="阳光里" style="width:120px"></label>
+                <label>地址 <input id="new-point-address" placeholder="城南区阳光里 3 号" style="width:200px"></label>
+                <label>团长 <input id="new-point-leader" placeholder="可空" style="width:100px"></label>
+                <label>手机 <input id="new-point-phone" placeholder="可空" style="width:130px"></label>
+                <label>营业 <input id="new-point-open" placeholder="08:00" style="width:80px"></label>
+                <label>~ <input id="new-point-close" placeholder="21:00" style="width:80px"></label>
+                <button id="btn-create-point" title="营业时间格式 HH:mm">➕ 新增自提点</button>
+                <button id="btn-refresh-points" class="ghost">🔄 刷新</button>
+            </div>
+            <table id="table-points">
+                <thead><tr><th>ID</th><th>名称</th><th>小区</th><th>地址</th><th>团长</th><th>营业时间</th><th>状态</th><th>操作</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div id="base-msg" class="ok"></div>
+        </div>
+    </section>
+</main>
+
+<!-- ============ 使用手册 ============ -->
+<div id="manual-modal" class="modal" hidden>
+    <div class="modal-box">
+        <div class="modal-head">
+            <strong>运营台使用手册</strong>
+            <button id="btn-close-manual" class="ghost">关闭</button>
+        </div>
+        <div class="modal-body">
+            <h3>一、订单完整流转链</h3>
+            <pre class="flow">用户下单 ──> 支付 ──> 已支付(PAID)
+                          │
+                    [③ 截单与批次]  按自提点聚合批次、按供应商生成采购单
+                          │
+                    [④ 到货验收]   录实收 → 缺货分配（按支付时间先到先得）
+                          │            └─> 未分到货的行：标缺货 + 自动退款
+                          │            └─> 整单全缺：订单取消
+                    [⑤ 分拣称重]   逐件称重(SORTING) → 全部完成(SORTED)
+                          │            └─> ±5% 不处理 / 少称按比例退 / 超重不退
+                    [⑥ 配送与自提] 创建配送单 → 派单 → 发车(DELIVERING) → 到达(ARRIVED)
+                          │
+                    自提码核销 ──> 已完成(COMPLETED)
+                                    └─> 有缺货行时：部分完成(PARTIAL_COMPLETED)
+                          │
+                    [⑦ 对账]       应收 / 实收 / 应退 / 差额，差额 0 = 平账</pre>
+
+            <h3>二、每个页签什么时候用</h3>
+            <table>
+                <thead><tr><th>页签</th><th>什么时候</th><th>关键动作</th><th>做完之后</th></tr></thead>
+                <tbody>
+                    <tr><td>① 订单总览</td><td>随时</td><td>筛选 + 看详情</td><td>只读，不改数据</td></tr>
+                    <tr><td>② 库存排产</td><td>开卖前 / 截单前</td><td>改计划量并保存</td><td>用户端可售量立刻变化</td></tr>
+                    <tr><td>③ 截单与批次</td><td>23:00 截单后</td><td>执行截单 / 补采</td><td>生成批次 + 采购单</td></tr>
+                    <tr><td>④ 到货验收</td><td>供应商送到</td><td>创建到货单 → 录实收 → 提交</td><td>自动缺货分配 + 生成退款单</td></tr>
+                    <tr><td>⑤ 分拣称重</td><td>到货验收完成</td><td>逐件填实称重量</td><td>差异退款自动生成</td></tr>
+                    <tr><td>⑥ 配送与自提</td><td>分拣全部完成</td><td>派单/发车/到达/核销</td><td>订单完成或部分完成</td></tr>
+                    <tr><td>⑦ 对账</td><td>当天履约结束</td><td>生成对账</td><td>差额 0 = 平账</td></tr>
+                </tbody>
+            </table>
+
+            <h3>三、常见异常怎么处理</h3>
+            <table>
+                <thead><tr><th>现象</th><th>原因</th><th>怎么办</th></tr></thead>
+                <tbody>
+                    <tr><td>全站商品显示售罄</td><td>这天的库存行不存在</td><td>② 页点「补齐库存行」，或重启应用（启动自动补 3 天）</td></tr>
+                    <tr><td>提交实收后"实收 0 件"</td><td>这天没有可分配的订单（都已完成/已取消）</td><td>看返回的提示；如果确实有订单，点「重新分配」</td></tr>
+                    <tr><td>批次一直停在"采购中"</td><td>还有分拣任务没做完（或被跳过）</td><td>⑤ 页刷新待称重任务，全部称完后批次自动变"已分拣"</td></tr>
+                    <tr><td>创建配送单报错"批次状态…"</td><td>批次还没分拣完成</td><td>先去 ⑤ 页把任务做完</td></tr>
+                    <tr><td>对账差额不为 0</td><td>有未支付的单、或退款口径不对</td><td>点「明细」看哪一单；差额应等于该单的(实收−应退)−应收</td></tr>
+                    <tr><td>缺货后用户还要货</td><td>缺货行已退款</td><td>让用户重新下单；替换流程当前版本不自动做</td></tr>
+                </tbody>
+            </table>
+
+            <h3>四、从零到签收的 15 步演示脚本</h3>
+            <ol class="steps">
+                <li>用户端选品 → 加购 → 下单 → 模拟支付（<b>用户端</b> <code>/shop.html</code>）</li>
+                <li>运营台 ① 订单总览：确认订单状态是「已支付」</li>
+                <li>② 库存排产：看当日需求，把计划量调到合理值并保存</li>
+                <li>③ 截单与批次：选履约日 → 执行截单 → 得到批次和采购单</li>
+                <li>③ 页：对批次点「生成分拣任务」（可选，也可以等验收后再生成）</li>
+                <li>④ 到货验收：加载采购单 → 创建到货单</li>
+                <li>④ 页：把某个 SKU 的实收改小（比如应收 5 填 2），提交并分配</li>
+                <li>看返回：实收 / 分配 / 缺货 / 退款单 四个数字要对得上</li>
+                <li>① 页：缺货订单的状态和明细里能看到「缺货」标记</li>
+                <li>⑤ 分拣称重：逐条填实称重量（故意填少 10% 试试退款）</li>
+                <li>⑤ 页任务全部完成后，批次状态变「已分拣」</li>
+                <li>③ 页：对批次点「创建配送单」</li>
+                <li>⑥ 页：派单 → 发车 → 到达</li>
+                <li>用户端取自提码 → ⑥ 页填写订单号和码 → 核销</li>
+                <li>⑦ 对账：生成对账，确认差额为 0</li>
+            </ol>
+        </div>
+    </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+# 本地中间件一键启动（MySQL + Redis）
+#
+# 说明：
+#   1. 应用本身不在这里跑——本地开发用 IDEA 启动 `FreshMartApplication` 就够了，
+#      连 localhost:3306 / 6379 即可（配置见 application-dev.yml）。
+#   2. 表结构由 Flyway 在应用启动时自动建，不用手动导入 db/schema.sql。
+#   3. 如果本机已经装了 MySQL/Redis，**不要**用这个 compose，端口会冲突。
+#
+# 用法：
+#   docker compose up -d          # 起 MySQL + Redis
+#   docker compose logs -f mysql  # 看 MySQL 是否 ready
+#   docker compose down           # 停（数据保留在 volume 里）
+#   docker compose down -v        # 停并删数据
+#
+# 注意：本机没有安装 Docker，这个文件没有实际跑过；语法按 compose v3 规范写，
+# 第一次用如果起不来，优先检查端口占用和镜像拉取。
+
+services:
+  mysql:
+    image: mysql:8.0.36
+    container_name: fresh-mart-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "1234"
+      MYSQL_DATABASE: fresh_mart
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --default-time-zone=+08:00
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p1234"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: fresh-mart-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "123456", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "123456", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mysql-data:
+  redis-data:
